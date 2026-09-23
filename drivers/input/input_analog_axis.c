@@ -70,12 +70,13 @@ int analog_axis_calibration_get(const struct device *dev,
 {
 	const struct analog_axis_config *cfg = dev->config;
 	struct analog_axis_data *data = dev->data;
-	struct analog_axis_calibration *cal = &cfg->calibration[channel];
+	struct analog_axis_calibration *cal;
 
-	if (channel >= cfg->num_channels) {
+	if (channel < 0 || channel >= cfg->num_channels) {
 		return -EINVAL;
 	}
 
+	cal = &cfg->calibration[channel];
 	k_sem_take(&data->cal_lock, K_FOREVER);
 	memcpy(out_cal, cal, sizeof(struct analog_axis_calibration));
 	k_sem_give(&data->cal_lock);
@@ -98,12 +99,13 @@ int analog_axis_calibration_set(const struct device *dev,
 {
 	const struct analog_axis_config *cfg = dev->config;
 	struct analog_axis_data *data = dev->data;
-	struct analog_axis_calibration *cal = &cfg->calibration[channel];
+	struct analog_axis_calibration *cal;
 
-	if (channel >= cfg->num_channels) {
+	if (channel < 0 || channel >= cfg->num_channels) {
 		return -EINVAL;
 	}
 
+	cal = &cfg->calibration[channel];
 	k_sem_take(&data->cal_lock, K_FOREVER);
 	memcpy(cal, new_cal, sizeof(struct analog_axis_calibration));
 	k_sem_give(&data->cal_lock);
