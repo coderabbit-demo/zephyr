@@ -161,19 +161,14 @@ static inline int z_vrfy_espi_receive_oob(const struct device *dev,
 static inline int z_vrfy_espi_read_flash(const struct device *dev,
 					 struct espi_flash_packet *pckt)
 {
-	int ret;
 	struct  espi_flash_packet pckt_copy;
 
 	K_OOPS(K_SYSCALL_DRIVER_ESPI(dev, flash_read));
 	K_OOPS(k_usermode_from_copy(&pckt_copy, pckt,
 				sizeof(struct espi_flash_packet)));
-	K_OOPS(K_SYSCALL_MEMORY_WRITE(pckt->buf, pckt->len));
+	K_OOPS(K_SYSCALL_MEMORY_WRITE(pckt_copy.buf, pckt_copy.len));
 
-	ret = z_impl_espi_read_flash(dev, pckt);
-	K_OOPS(k_usermode_to_copy(pckt, &pckt_copy,
-			      sizeof(struct espi_flash_packet)));
-
-	return ret;
+	return z_impl_espi_read_flash(dev, &pckt_copy);
 }
 #include <zephyr/syscalls/espi_read_flash_mrsh.c>
 
