@@ -12,6 +12,7 @@ import socketserver
 import threading
 import hashlib
 import queue
+import tempfile
 from urllib.parse import urlparse
 
 # Global variable use to sync between log and request services.
@@ -69,32 +70,32 @@ class adsp_request_handler(socketserver.BaseRequestHandler):
 
         log.info(f"Done Receiving {len(total)}.")
 
-        try:
-            with open(fname,'wb') as f:
-                f.write(total)
-        except Exception as e:
-            log.error(f"Get exception {e} during FW transfer.")
-            return None
-
         # Check the MD5 of the firmware
         md5_rx = hashlib.md5(total, usedforsecurity=False).hexdigest()
-        md5_tx = md5_tx_b.decode('utf-8')
-
-        if md5_tx != md5_rx:
-            log.error(f'MD5 mismatch: {md5_tx} vs. {md5_rx}')
+        if md5_tx_b != md5_rx.encode('ascii'):
+            log.error(f'MD5 mismatch: {md5_tx_b!r} vs. {md5_rx}')
             return None
 
-        return fname
+        # Keep the client filename for protocol compatibility only.
+        fw_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=runner.fw_dir, delete=False) as f:
+                fw_path = f.name
+                f.write(total)
+        except OSError as e:
+            log.error(f"Get exception {e} during FW transfer.")
+            if fw_path is not None:
+                os.remove(fw_path)
+            return None
+
+        return fw_path
 
     def do_download(self):
         recv_file = self.receive_fw()
 
         if recv_file:
-            recv_file = recv_file.decode('utf-8')
-
-            if os.path.exists(recv_file):
-                runner.set_fw_ready(recv_file)
-                return 0
+            runner.set_fw_ready(recv_file)
+            return 0
 
         log.error("Cannot find the FW file.")
         return ERR_FAIL
@@ -230,7 +231,8 @@ class adsp_log_handler(socketserver.BaseRequestHandler):
             time.sleep(poll_interval)
 
 class device_runner():
-    def __init__(self, args):
+    def __init__(self, args, fw_dir):
+        self.fw_dir = fw_dir
         self.fw_file = None
         self.lock = threading.Lock()
         self.fw_queue = queue.Queue()
@@ -331,10 +333,11 @@ if args.req_port:
 log.info(f"Serve on LOG PORT: {PORT_LOG} REQ PORT: {PORT_REQ}")
 
 
-if __name__ == "__main__":
+def serve(fw_dir):
+    global runner
 
     # Do board configuration setup
-    runner = device_runner(args)
+    runner = device_runner(args, fw_dir)
 
     # Launch the command request service
     socketserver.TCPServer.allow_reuse_address = True
@@ -355,3 +358,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         log_server.shutdown()
         req_server.shutdown()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="remote-fw-") as fw_dir:
+        serve(fw_dir)
